@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+# dist/  # Comentado para incluir el ejecutable en GitHub
+wheels/
+*.egg-info
+*.spec
+
+# Virtual environments
+.venv
+
+# Local database
+database.db
+*.db-journal
+.db
+
+# IDE
+.vscode/
+.idea/
