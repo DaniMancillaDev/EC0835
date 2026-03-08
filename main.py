@@ -1,55 +1,92 @@
+"""
+Punto de entrada principal: Inicia la base de datos y arranca el sistema.
+"""
+
 import tkinter as tk
 from tkinter import messagebox
 
-# 1. Importar la configuración de la base de datos
+# Configuración de la base de datos
 from src.models.base import Base, engine
 
-# 2. IMPORTANTE: Importar los modelos para que SQLAlchemy los reconozca
-# Si no se importan aquí, create_all no creará las tablas.
+# Importar los modelos para que SQLAlchemy sepa qué tablas crear
 from src.models.alumno_model import Alumno
 from src.models.carrera_model import Carrera
 from src.models.calificacion_model import Calificacion
+from src.models.usuario_model import Usuario
 
-# 3. Importar la vista principal
 from src.views.main_window import MainWindow
+from src.views.login_window import LoginWindow
+from src.database.db_manager import DBManager
+from src.controllers.auth_controller import AuthController
+from src.utils.ui_utils import centrar_ventana
 
-def inicializar_base_de_datos():
-    """Cumple con el requisito: Inicio y conexión con la BD."""
+
+def inicializar_base_de_datos(db_manager):
+    """Crea las tablas en la BD y el primer usuario admin si no existe."""
     try:
-        # Crea el archivo database.db y las tablas si no existen
+        # Crear el archivo database.db y las tablas si todavía no existen
         Base.metadata.create_all(bind=engine)
+
+        # Si no hay ningún usuario, crear uno por defecto — lógica en el manager
+        db_manager.crear_admin_si_no_existe()
+
         return True
     except Exception as e:
-        # Requisito: Mensajes de error en el control de interfaz
         print(f"Error al conectar con la base de datos: {e}")
         return False
 
+
 def lanzar_app():
-    # Intentar conexión
-    if not inicializar_base_de_datos():
-        # Mostrar error gráfico si falla la base de datos al inicio
+    """Inicia el programa mostrando la pantalla de Login."""
+
+    # Crear el manager antes de inicializar para reutilizarlo
+    db_mgr = DBManager()
+    auth_ctrl = AuthController(db_mgr)
+
+    # Si la BD falla, mostrar error y no continuar
+    if not inicializar_base_de_datos(db_mgr):
         root_error = tk.Tk()
         root_error.withdraw()
         messagebox.showerror("Error Crítico", "No se pudo establecer conexión con la base de datos.")
         root_error.destroy()
         return
 
-    # Iniciar Interfaz Gráfica
+    # Crear la ventana principal, centrarla y mantenerla oculta hasta pasar el login
     root = tk.Tk()
     root.title("Sistema de Gestión Académica - EC0835")
-    
-    # Centrar la ventana (opcional, da puntos por 'Diseño Creativo')
-    width, height = 1000, 600
-    screen_width = root.winfo_screenwidth()
-    screen_height = root.winfo_screenheight()
-    x = (screen_width/2) - (width/2)
-    y = (screen_height/2) - (height/2)
-    root.geometry(f'{width}x{height}+{int(x)}+{int(y)}')
+    centrar_ventana(root, 1000, 600)
 
-    # Cargar la clase de la ventana principal
-    app = MainWindow(root)
-    
+    # Ocultar la ventana principal; solo se mostrará después del login
+    root.withdraw()
+
+    def on_login_close():
+        root.destroy()
+
+    def open_main_window(usuario):
+        """Se ejecuta automáticamente cuando el login es exitoso. Recibe el usuario autenticado."""
+        root.deiconify()  # Hacer visible la ventana principal
+        
+        def handle_logout():
+            # Destruir el contenido de main_window
+            for widget in root.winfo_children():
+                widget.destroy()
+            root.withdraw()
+            
+            # Recrear la ventana de Login
+            login = LoginWindow(root, auth_ctrl, open_main_window)
+            login.protocol("WM_DELETE_WINDOW", on_login_close)
+
+        MainWindow(root, is_admin=usuario.is_admin, on_logout=handle_logout)  # Solo muestra controles de admin si corresponde
+
+    # Mostrar la ventana de Login con el callback para abrir la app
+    login = LoginWindow(root, auth_ctrl, open_main_window)
+
+    # Si el usuario cierra el Login sin entrar, cerrar todo el programa
+    login.protocol("WM_DELETE_WINDOW", on_login_close)
+
+    # Iniciar el programa (este bucle mantiene la app corriendo)
     root.mainloop()
+
 
 if __name__ == "__main__":
     lanzar_app()
